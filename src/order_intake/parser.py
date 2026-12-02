@@ -175,3 +175,28 @@ class OrderParser:
         order.usage = self._usage(message, time.perf_counter(), batch=True)
         order.usage.latency_ms = 0  # not meaningful for async batches
         return order
+
+    def submit_batch(self, messages: list[str], today: date) -> str:
+        requests = [self.batch_request(f"msg-{i}", m, today) for i, m in enumerate(messages)]
+        return self.client.messages.batches.create(requests=requests).id
+
+    def batch_results(self, batch_id: str) -> tuple[str, list[dict] | None]:
+        """Return (status, results). Results are in submission order once the batch has ended."""
+        status = self.client.messages.batches.retrieve(batch_id).processing_status
+        if status != "ended":
+            return status, None
+        results = []
+        for r in self.client.messages.batches.results(batch_id):
+            entry: dict[str, Any] = {"index": int(r.custom_id.removeprefix("msg-"))}
+            if r.result.type != "succeeded":
+                entry["error"] = r.result.type
+            else:
+                try:
+                    entry["order"] = self.order_from_message(r.result.message).model_dump(
+                        mode="json"
+                    )
+                except (ParseError, ValueError) as e:  # pydantic ValidationError is a ValueError
+                    entry["error"] = str(e)
+            results.append(entry)
+        # Batch results arrive in any order.
+        return status, sorted(results, key=lambda e: e["index"])

@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Order Intake AI</title>
+<style>
+  :root {
+    --bg: #faf8f5; --panel: #fff; --text: #1f1b16; --muted: #6b645c; --line: #e7e1d8;
+    --accent: #b4532a; --accent-text: #fff; --warn-bg: #fff4e0; --warn: #8a5a00; --mono-bg: #f3efe9;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #161412; --panel: #1f1c19; --text: #ede7df; --muted: #a39a90; --line: #34302b;
+      --accent: #e07a4f; --accent-text: #1a0f0a; --warn-bg: #3a2c12; --warn: #f2c46b; --mono-bg: #191714;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 960px; margin: 0 auto; padding: 32px 16px 64px; }
+  h1 { font-size: 24px; margin: 0 0 4px; }
+  h2 { font-size: 15px; margin: 0 0 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+  p.lead { color: var(--muted); margin: 0 0 24px; }
+  .grid { display: grid; gap: 16px; grid-template-columns: 1fr 1fr; }
+  @media (max-width: 760px) { .grid { grid-template-columns: 1fr; } }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 20px; }
+  textarea { width: 100%; min-height: 120px; resize: vertical; padding: 12px; border-radius: 8px;
+    border: 1px solid var(--line); background: var(--bg); color: var(--text); font: inherit; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 12px; }
+  button { background: var(--accent); color: var(--accent-text); border: 0; border-radius: 8px;
+    padding: 10px 16px; font: inherit; font-weight: 600; cursor: pointer; }
+  button.ghost { background: transparent; color: var(--text); border: 1px solid var(--line); font-weight: 500; }
+  button:disabled { opacity: .5; cursor: wait; }
+  button:focus-visible, textarea:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+  .chip { font-size: 13px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line);
+    background: transparent; color: var(--muted); cursor: pointer; font-weight: 400; }
+  pre { background: var(--mono-bg); border-radius: 8px; padding: 12px; margin: 12px 0 0; min-height: 48px;
+    white-space: pre-wrap; word-break: break-word; font: 12px/1.5 ui-monospace, Menlo, monospace; color: var(--muted); }
+  table { width: 100%; border-collapse: collapse; }
+  td, th { text-align: left; padding: 6px 0; border-bottom: 1px solid var(--line); }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .warn { background: var(--warn-bg); color: var(--warn); border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; }
+  .meta { color: var(--muted); font-size: 13px; margin-top: 12px; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 12px; }
+  .stat b { display: block; font-size: 20px; font-variant-numeric: tabular-nums; }
+  .stat span { color: var(--muted); font-size: 13px; }
+  .inbox li { padding: 8px 0; border-bottom: 1px solid var(--line); list-style: none; }
+  .inbox { padding: 0; margin: 0; max-height: 320px; overflow: auto; }
+  .muted { color: var(--muted); }
+  .full { grid-column: 1 / -1; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Order Intake AI</h1>
+  <p class="lead">Paste a customer message or upload a photo of an order. Claude turns it into a validated, priced order.</p>
+
+  <div class="grid">
+    <section>
+      <h2>Message</h2>
+      <label for="msg" class="muted">Customer message</label>
+      <textarea id="msg" placeholder="Olá! Queria 2 dúzias de brigadeiros para sábado. Obrigada, Ana"></textarea>
+      <div class="chips" id="examples"></div>
+      <div class="row">
+        <button id="go">Parse order</button>
+        <label class="muted"><input type="file" id="img" accept="image/png,image/jpeg,image/webp,image/gif"> Photo</label>
+      </div>
+      <pre id="raw" aria-live="polite">Streaming output appears here…</pre>
+    </section>
+
+    <section aria-live="polite">
+      <h2>Order</h2>
+      <div id="order" class="muted">No order yet.</div>
+    </section>
+
+    <section class="full">
+      <h2>Stats</h2>
+      <div class="stats" id="stats"></div>
+    </section>
+
+    <section class="full">
+      <div class="row" style="justify-content: space-between; margin: 0 0 8px;">
+        <h2 style="margin: 0;">Inbox</h2>
+        <button class="ghost" id="refresh">Refresh</button>
+      </div>
+      <ul class="inbox" id="inbox"></ul>
+    </section>
+  </div>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const euros = (c) => (c / 100).toLocaleString("pt-PT", { style: "currency", currency: "EUR" });
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+
+const EXAMPLES = [
+  "Olá! Queria 2 dúzias de brigadeiros para sábado. Obrigada, Ana",
+  "Hi, a chocolate cake and 12 macarons for Friday please. Nut allergy! - Mark",
+  "queria uns cupcakes para o fim de semana",
+  "Tem croissants? 10 croissants e 10 trufas para dia 20",
+];
+EXAMPLES.forEach((text) => {
+  const b = document.createElement("button");
+  b.className = "chip"; b.textContent = text.slice(0, 32) + "…"; b.title = text;
+  b.onclick = () => { $("msg").value = text; };
+  $("examples").appendChild(b);
+});
+
+function readImage(file) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve({ media_type: file.type, data: r.result.split(",")[1] });
+    r.onerror = reject;
+    r.readAsDataURL(file);
+  });
+}
+
+function renderOrder(o) {
+  let html = "";
+  if (o.needs_clarification) html += `<div class="warn">Ask the customer: ${esc(o.needs_clarification)}</div>`;
+  if (o.lines.length) {
+    html += "<table><thead><tr><th>Product</th><th class='num'>Qty</th><th class='num'>Total</th></tr></thead><tbody>";
+    html += o.lines.map((l) => `<tr><td>${esc(l.name)}</td><td class="num">${l.quantity}</td><td class="num">${euros(l.line_total_cents)}</td></tr>`).join("");
+    html += `<tr><th>Total</th><td></td><th class="num">${euros(o.total_cents)}</th></tr></tbody></table>`;
+  } else if (!o.needs_clarification) {
+    html += "<p class='muted'>No menu items found.</p>";
+  }
+  const facts = [
+    o.customer_name && `Customer: ${esc(o.customer_name)}`,
+    o.delivery_date && `Delivery: ${esc(o.delivery_date)}`,
+    o.notes && `Notes: ${esc(o.notes)}`,
+    o.unmatched.length && `Not on the menu: ${esc(o.unmatched.join(", "))}`,
+  ].filter(Boolean);
+  if (facts.length) html += `<p>${facts.join("<br>")}</p>`;
+  if (o.usage) {
+    const u = o.usage;
+    html += `<p class="meta">${esc(u.model)} · prompt ${esc(u.prompt_version)} · ${u.latency_ms} ms · ${u.input_tokens}→${u.output_tokens} tokens` +
+      (u.cost_usd != null ? ` · $${u.cost_usd.toFixed(4)}` : "") + "</p>";
+  }
+  $("order").innerHTML = html;
+  $("order").classList.remove("muted");
+}
+
+async function parse() {
+  const message = $("msg").value.trim() || null;
+  const file = $("img").files[0];
+  if (!message && !file) { $("msg").focus(); return; }
+  $("go").disabled = true; $("raw").textContent = "";
+  try {
+    const body = { message, image: file ? await readImage(file) : null };
+    const res = await fetch("/orders/parse/stream", {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+    });
+    if (!res.ok) { $("raw").textContent = `Error ${res.status}: ${await res.text()}`; return; }
+    const reader = res.body.getReader(); const decoder = new TextDecoder(); let buf = "";
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += decoder.decode(value, { stream: true });
+      let i;
+      while ((i = buf.indexOf("\n\n")) >= 0) {
+        const chunk = buf.slice(0, i); buf = buf.slice(i + 2);
+        const event = chunk.match(/^event: (.*)$/m)?.[1];
+        const data = JSON.parse(chunk.match(/^data: (.*)$/m)?.[1] ?? "null");
+        if (event === "delta") $("raw").textContent += data;
+        if (event === "order") renderOrder(data);
+        if (event === "error") $("raw").textContent += `\n\nError: ${data}`;
+      }
+    }
+  } catch (e) {
+    $("raw").textContent = `Error: ${e.message}`;
+  } finally {
+    $("go").disabled = false; refresh();
+  }
+}
+
+async function refresh() {
+  try {
+    const [stats, orders] = await Promise.all([fetch("/stats").then((r) => r.json()), fetch("/orders?limit=20").then((r) => r.json())]);
+    const s = [
+      ["Orders", stats.orders],
+      ["Total cost", stats.total_cost_usd != null ? `$${stats.total_cost_usd}` : "—"],
+      ["Avg cost", stats.avg_cost_usd != null ? `$${stats.avg_cost_usd.toFixed(4)}` : "—"],
+      ["p50 latency", stats.p50_latency_ms != null ? `${stats.p50_latency_ms} ms` : "—"],
+      ["Clarifications", stats.clarification_rate != null ? `${Math.round(stats.clarification_rate * 100)}%` : "—"],
+    ];
+    $("stats").innerHTML = s.map(([k, v]) => `<div class="stat"><b>${esc(v)}</b><span>${k}</span></div>`).join("");
+    $("inbox").innerHTML = orders.length ? orders.map((o) =>
+      `<li><b>#${o.id}</b> <span class="muted">${esc(o.source)} · ${esc(o.created_at.slice(0, 16).replace("T", " "))}</span><br>` +
+      `${esc(o.message ?? "(image)")}<br><span class="muted">${o.order.needs_clarification ? "Needs clarification" : euros(o.order.total_cents)}</span></li>`
+    ).join("") : "<li class='muted'>No orders yet.</li>";
+  } catch { /* stats are optional on the demo page */ }
+}
+
+$("go").onclick = parse;
+$("refresh").onclick = refresh;
+$("msg").addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) parse(); });
+refresh();
+</script>
+</body>
+</html>
