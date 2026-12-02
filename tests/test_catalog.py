@@ -5,7 +5,13 @@ CATALOG = load_catalog()
 
 
 def extracted(*items: ExtractedItem) -> ExtractedOrder:
-    return ExtractedOrder(customer_name="Ana", items=list(items), delivery_date=None, notes=None)
+    return ExtractedOrder(
+        customer_name="Ana",
+        items=list(items),
+        delivery_date=None,
+        notes=None,
+        needs_clarification=None,
+    )
 
 
 def test_prices_come_from_catalog():
