@@ -1,0 +1,10 @@
+[
+  {"id": "brigadeiro", "name": "Brigadeiro tradicional", "aliases": ["brigadeiros", "brigadeiro de chocolate"], "unit_price_cents": 90},
+  {"id": "beijinho", "name": "Beijinho de coco", "aliases": ["beijinhos", "coconut kiss"], "unit_price_cents": 90},
+  {"id": "pastel-de-nata", "name": "Pastel de nata", "aliases": ["natas", "pasteis de nata", "custard tart"], "unit_price_cents": 120},
+  {"id": "bolo-chocolate", "name": "Bolo de chocolate (1 kg)", "aliases": ["chocolate cake", "bolo de choco"], "unit_price_cents": 2500},
+  {"id": "bolo-cenoura", "name": "Bolo de cenoura (1 kg)", "aliases": ["carrot cake"], "unit_price_cents": 2200},
+  {"id": "cupcake", "name": "Cupcake decorado", "aliases": ["cupcakes"], "unit_price_cents": 250},
+  {"id": "macaron", "name": "Macaron", "aliases": ["macarons", "macarrons"], "unit_price_cents": 150},
+  {"id": "trufa", "name": "Trufa de chocolate", "aliases": ["trufas", "truffle"], "unit_price_cents": 110}
+]
