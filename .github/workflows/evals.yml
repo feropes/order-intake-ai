@@ -1,0 +1,35 @@
+name: evals
+
+# Runs the LLM eval set when anything that changes model behaviour changes.
+# Needs the ANTHROPIC_API_KEY repository secret. Costs ~$0.50 per run on the default model.
+on:
+  pull_request:
+    paths:
+      - "src/order_intake/prompts/**"
+      - "src/order_intake/parser.py"
+      - "src/order_intake/schemas.py"
+      - "src/order_intake/catalog.py"
+      - "data/**"
+      - "evals/**"
+  workflow_dispatch:
+
+concurrency:
+  group: evals-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  evals:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --locked
+      - name: Run evals (fails below 90% pass rate)
+        run: uv run python evals/run_evals.py --min-pass-rate 0.9
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: eval-results
+          path: evals/results/
