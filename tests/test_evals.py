@@ -16,7 +16,7 @@ def test_cases_reference_real_products():
     catalog = load_catalog()
     for line in CASES.read_text().splitlines():
         case = json.loads(line)
-        assert set(case["expected"]["lines"]) <= catalog.keys(), case["id"]
+        assert set(case["expected"].get("lines", {})) <= catalog.keys(), case["id"]
 
 
 def test_score():
@@ -36,5 +36,21 @@ def test_score():
         ],
         total_cents=2160,
     )
-    expected = {"lines": {"brigadeiro": 24}, "unmatched": 0, "delivery_date": "2026-12-06"}
-    assert score(order, expected) == {"lines": True, "unmatched": True, "delivery_date": False}
+    expected = {
+        "lines": {"brigadeiro": 24},
+        "unmatched": 0,
+        "delivery_date": "2026-12-06",
+        "clarify": False,
+    }
+    assert score(order, expected) == {
+        "lines": True,
+        "unmatched": True,
+        "delivery_date": False,
+        "clarify": True,
+    }
+
+
+def test_case_set_is_large_and_unique():
+    ids = [json.loads(line)["id"] for line in CASES.read_text().splitlines()]
+    assert len(ids) >= 50
+    assert len(ids) == len(set(ids))
