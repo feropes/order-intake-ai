@@ -35,3 +35,18 @@ def test_unknown_id_and_bad_quantity_are_unmatched():
     assert order.lines == []
     assert order.unmatched == ["uma pizza", "croissants", "trufas"]
     assert order.total_cents == 0
+
+
+def test_repeated_products_are_merged():
+    order = build_order(
+        extracted(
+            ExtractedItem(product_id="brigadeiro", raw_text="10 brigadeiros", quantity=10),
+            ExtractedItem(product_id="beijinho", raw_text="10 beijinhos", quantity=10),
+            ExtractedItem(product_id="brigadeiro", raw_text="mais 10", quantity=10),
+        ),
+        CATALOG,
+    )
+    assert [(line.product_id, line.quantity) for line in order.lines] == [
+        ("brigadeiro", 20),
+        ("beijinho", 10),
+    ]

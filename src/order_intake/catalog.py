@@ -20,22 +20,24 @@ def build_order(extracted: ExtractedOrder, catalog: dict[str, Product]) -> Parse
     The LLM is not trusted with ids or prices: unknown ids become `unmatched`,
     and prices always come from the catalog.
     """
-    lines: list[OrderLine] = []
+    quantities: dict[str, int] = {}  # insertion-ordered; repeated products are merged
     unmatched: list[str] = []
     for item in extracted.items:
         product = catalog.get(item.product_id or "")
         if product is None or item.quantity < 1:
             unmatched.append(item.raw_text)
             continue
-        lines.append(
-            OrderLine(
-                product_id=product.id,
-                name=product.name,
-                quantity=item.quantity,
-                unit_price_cents=product.unit_price_cents,
-                line_total_cents=product.unit_price_cents * item.quantity,
-            )
+        quantities[product.id] = quantities.get(product.id, 0) + item.quantity
+    lines = [
+        OrderLine(
+            product_id=pid,
+            name=catalog[pid].name,
+            quantity=qty,
+            unit_price_cents=catalog[pid].unit_price_cents,
+            line_total_cents=catalog[pid].unit_price_cents * qty,
         )
+        for pid, qty in quantities.items()
+    ]
     return ParsedOrder(
         customer_name=extracted.customer_name,
         delivery_date=extracted.delivery_date,
